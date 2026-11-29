@@ -8,19 +8,79 @@ export default class Board extends React.Component {
   constructor(props) {
     super(props);
     const clients = this.getClients();
+
+    // The ticket asks for every request to begin in Backlog.
+    this.allClients = clients.map(client => ({
+      ...client,
+      status: 'backlog',
+    }));
+
     this.state = {
       clients: {
-        backlog: clients.filter(client => !client.status || client.status === 'backlog'),
-        inProgress: clients.filter(client => client.status && client.status === 'in-progress'),
-        complete: clients.filter(client => client.status && client.status === 'complete'),
-      }
-    }
+        backlog: this.allClients,
+        inProgress: [],
+        complete: [],
+      },
+    };
+
     this.swimlanes = {
       backlog: React.createRef(),
       inProgress: React.createRef(),
       complete: React.createRef(),
+    };
+  }
+
+  componentDidMount() {
+    const containers = [
+      this.swimlanes.backlog.current,
+      this.swimlanes.inProgress.current,
+      this.swimlanes.complete.current,
+    ];
+
+    this.dragula = Dragula(containers);
+    this.dragula.on('drop', () => this.syncClientsFromDOM());
+  }
+
+  componentWillUnmount() {
+    if (this.dragula) {
+      this.dragula.destroy();
     }
   }
+
+  syncClientsFromDOM() {
+    const laneDefinitions = [
+      { key: 'backlog', ref: this.swimlanes.backlog },
+      { key: 'inProgress', ref: this.swimlanes.inProgress },
+      { key: 'complete', ref: this.swimlanes.complete },
+    ];
+
+    const clientsById = {};
+    this.allClients.forEach(client => {
+      clientsById[client.id] = client;
+    });
+
+    const clients = {
+      backlog: [],
+      inProgress: [],
+      complete: [],
+    };
+
+    laneDefinitions.forEach(lane => {
+      const container = lane.ref.current;
+      if (!container) return;
+
+      Array.from(container.children).forEach(card => {
+        const client = clientsById[card.getAttribute('data-id')];
+        if (client) {
+          const status = lane.key === 'inProgress' ? 'in-progress' : lane.key;
+          clients[lane.key].push({ ...client, status });
+        }
+      });
+    });
+
+    this.setState({ clients });
+  }
+
   getClients() {
     return [
       ['1','Stark, White and Abbott','Cloned Optimal Architecture', 'in-progress'],
@@ -50,10 +110,9 @@ export default class Board extends React.Component {
       status: companyDetails[3],
     }));
   }
+
   renderSwimlane(name, clients, ref) {
-    return (
-      <Swimlane name={name} clients={clients} dragulaRef={ref}/>
-    );
+    return <Swimlane name={name} clients={clients} dragulaRef={ref} />;
   }
 
   render() {
